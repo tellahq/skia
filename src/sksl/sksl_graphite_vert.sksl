@@ -772,6 +772,9 @@ float4 analytic_rrect_vertex_fn(// Vertex Attributes
     jacobian = float4(deviceToLocal[0].xy - deviceToLocal[0].z*localPos,
                       deviceToLocal[1].xy - deviceToLocal[1].z*localPos);
 
+    // Each edge distance's unit gradient in device space, for the outset below.
+    float4 edgeGradX = float4(0.0);
+    float4 edgeGradY = float4(0.0);
     if (deviceSpaceDistances) {
         // Apply the Jacobian in the vertex shader so any quadrilateral normals do not have to
         // be passed to the fragment shader. However, it's important to use the Jacobian at a
@@ -782,7 +785,10 @@ float4 analytic_rrect_vertex_fn(// Vertex Attributes
                      dx*(deviceToLocal[1].y - deviceToLocal[1].z*ys);
         // NOTE: The gradient is missing a W term so edgeDistances must still be multiplied by
         // 1/w in the fragment shader. The same goes for the encoded coverage scale.
-        edgeDistances *= inversesqrt(gx*gx + gy*gy);
+        float4 invGradLen = inversesqrt(gx*gx + gy*gy);
+        edgeDistances *= invGradLen;
+        edgeGradX = gx*invGradLen;
+        edgeGradY = gy*invGradLen;
 
         // Bias non-AA edge distances by device W so its coverage contribution is >= 1.0
         edgeDistances += (1 - edgeAA)*abs(devPos.z);
@@ -838,12 +844,16 @@ float4 analytic_rrect_vertex_fn(// Vertex Attributes
         // Until a counter-example is found, GPUs seem to discard triangles with NaN vertices,
         // which has the same effect as outsetting by the zero vector with this mesh, so we
         // don't bother guarding the normalize() (yet).
-        devPos.xy += devPos.z * normalize(nx + ny);
+        float2 outset = normalize(nx + ny);
+        devPos.xy += devPos.z * outset;
 
         // By construction these points are 1px away from the outer edge in device space.
         if (deviceSpaceDistances) {
-            // Apply directly to edgeDistances to save work per pixel later on.
-            edgeDistances -= devPos.z;
+            // Give each edge the distance the outset vertex really has to it, so that every
+            // distance stays one linear function over the whole mesh. A multisampled pass shades
+            // an outset triangle's samples with values extrapolated to the pixel's center, which
+            // is only what that center would get when the function does not change per triangle.
+            edgeDistances += devPos.z * (edgeGradX*outset.x + edgeGradY*outset.y);
         } else {
             // Otherwise store separately so edgeDistances can be used to reconstruct corner pos
             perPixelControl.y = -devPos.z;
@@ -961,7 +971,8 @@ float4 per_edge_aa_quad_vertex_fn(// Vertex Attributes
                  dx*(deviceToLocal[1].y - deviceToLocal[1].z*ys);
     // NOTE: The gradient is missing a W term so edgeDistances must still be multiplied by
     // 1/w in the fragment shader. The same goes for the encoded coverage scale.
-    edgeDistances *= inversesqrt(gx*gx + gy*gy);
+    float4 invGradLen = inversesqrt(gx*gx + gy*gy);
+    edgeDistances *= invGradLen;
 
     // Bias non-AA edge distances by device W so its coverage contribution is >= 1.0
     // Add additional 1/2 bias here so we don't have to do so in the fragment shader.
@@ -1004,11 +1015,12 @@ float4 per_edge_aa_quad_vertex_fn(// Vertex Attributes
         // Until a counter-example is found, GPUs seem to discard triangles with NaN vertices,
         // which has the same effect as outsetting by the zero vector with this mesh, so we
         // don't bother guarding the normalize() (yet).
-        devPos.xy += devPos.z * normalize(nx + ny);
+        float2 outset = normalize(nx + ny);
+        devPos.xy += devPos.z * outset;
 
-        // By construction these points are 1px away from the outer edge in device space.
-        // Apply directly to edgeDistances to save work per pixel later on.
-        edgeDistances -= devPos.z;
+        // Each edge gets the distance the outset vertex really has to it (see
+        // analytic_rrect_vertex_fn).
+        edgeDistances += devPos.z * invGradLen * (gx*outset.x + gy*outset.y);
     }
 
     // Write out final results
