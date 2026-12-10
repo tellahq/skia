@@ -1648,10 +1648,7 @@ $pure half4 analytic_rrect_coverage_fn(float4 coords,
         // because they rely on the edge distances being in local space to reconstruct the
         // per-corner positions for the elliptical implicit functions.
         float2 outerDist = min(edgeDistances.xy, edgeDistances.zw);
-        // Past a corner (both distances negative) the coverage falls off with the larger distance
-        // too, as it did when the mesh's diagonal outset vertex carried -1 for both edges.
-        float c = (min(outerDist.x, outerDist.y) +
-                   0.41421356 * min(max(outerDist.x, outerDist.y), 0.0)) * coords.w;
+        float c = min(outerDist.x, outerDist.y) * coords.w;
         float scale = (perPixelControl.y - 1.0) * coords.w;
         float bias = coverage_bias(scale);
         return half4(saturate(scale * (c + bias)));
@@ -1724,11 +1721,8 @@ $pure half4 per_edge_aa_quad_coverage_fn(float4 coords,
                                          float4 edgeDistances) {
     // This represents a filled rectangle or quadrilateral, where the distances have already
     // been converted to device space.
-    float2 outerDist = min(edgeDistances.xy, edgeDistances.zw) * coords.w;
-    // Past a corner the coverage falls off with the larger distance too (see
-    // analytic_rrect_coverage_fn); the distances carry the 1/2 bias here.
-    float c = min(outerDist.x, outerDist.y) +
-              0.41421356 * min(max(outerDist.x, outerDist.y) - 0.5, 0.0);
+    float2 outerDist = min(edgeDistances.xy, edgeDistances.zw);
+    float c = min(outerDist.x, outerDist.y) * coords.w;
     return half4(saturate(c));
 }
 
