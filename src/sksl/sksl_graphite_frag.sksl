@@ -1704,7 +1704,13 @@ $pure half4 analytic_rrect_coverage_fn(float4 coords,
         // Check all corners, although most pixels should only be influenced by 1.
         $corner_distances(d, J, strokeParams, edgeDistances, xRadii, yRadii);
 
-        float outsetDist = min(perPixelControl.y, 0.0) * coords.w;
+        // perPixelControl.y is 0 on the shape's edge and -1 on the outset vertices, so within a
+        // triangle it is never positive. In a multisampled pass an outset triangle also shades
+        // the samples it covers of a pixel whose center is inside the shape, with its varyings
+        // extrapolated to that center: edgeDistances stays at the edge's 0 there and this varying
+        // alone carries how far inside the center is. Clamping it to 0 gave those samples the
+        // edge's coverage (the bias) and not the pixel's, so the resolved pixel came out too low.
+        float outsetDist = perPixelControl.y * coords.w;
         float finalCoverage = scale * (min(d.x + outsetDist, -d.y) + bias);
 
         return half4(saturate(finalCoverage));
