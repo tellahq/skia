@@ -38,6 +38,30 @@ static constexpr DepthStencilSettings kDirectDepthLEqualPass = {
 };
 
 /**
+ * DepthStencilSettings for text: glyph quads of one draw overlap and must all blend, and a glyph
+ * never occludes anything (its mask is always coverage), so text tests depth, for clips and for
+ * the opaque draws above it, and never writes it.
+ *
+ * Writing it made each glyph test against the glyphs of its own draw drawn before it, at the same
+ * depth. That only passes while the depth every quad rasterizes is bit-identical, which holds
+ * without perspective (w is 1) and not with it: a vertex's depth is `depth * w`, divided by w
+ * again by the rasterizer, and that round trip is off by a unit in the last place for many w.
+ * A 16-bit depth attachment rounds that away and a 24-bit one keeps it, and a multisampled pass
+ * always has the latter (RenderPassDesc picks a depth-and-stencil format for it). So beside any
+ * tessellated path or clip, a glyph lost the part of its quad that overlapped an earlier
+ * glyph's, in strips that moved with the transform.
+ */
+static constexpr DepthStencilSettings kTextDepthLEqualPass = {
+        /*front=*/       {},
+        /*back=*/        {},
+        /*stencilRef=*/  0,
+        /*stencilTest=*/ false,
+        /*depthCompare=*/CompareOp::kLEqual,
+        /*depthTest=*/   true,
+        /*depthWrite=*/  false
+};
+
+/**
  * "stencil" pass DepthStencilSettings reusable for RenderSteps following some form of
  * stencil-then-cover multi-pass algorithm.
  */

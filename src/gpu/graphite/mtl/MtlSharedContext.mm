@@ -74,6 +74,7 @@ MtlSharedContext::MtlSharedContext(sk_cfp<id<MTLDevice>> device,
     for (auto dss : std::initializer_list<std::pair<const DepthStencilSettings&, const char*>>{
               { kDirectDepthLessPass,   "direct-depth-less"   },
               { kDirectDepthLEqualPass, "direct-depth-lequal" },
+              { kTextDepthLEqualPass,   "text-depth-lequal"   },
               { kWindingStencilPass,    "winding-stencil"     },
               { kEvenOddStencilPass,    "evenodd-stencil"     },
               { kIncrementStencilPass,  "increment-stencil"     },
